@@ -1,18 +1,23 @@
-import streamlit as st
 
-# =====================================
+import streamlit as st
+import gspread
+import pandas as pd
+import uuid
+import io
+
+from google.oauth2.service_account import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaIoBaseUpload
+
+# ==========================================
 # PENGATURAN WEBSITE
-# =====================================
+# ==========================================
 
 st.set_page_config(
     page_title="Nyam.Yuk | Kuliner",
     page_icon="🍜",
     layout="wide"
 )
-
-# =====================================
-# DESAIN WEBSITE
-# =====================================
 
 st.markdown("""
 <style>
@@ -24,37 +29,13 @@ st.markdown("""
 }
 .main-title {
     color: #C66A28;
-    font-size: 42px;
+    font-size: 40px;
     font-weight: 800;
-}
-.subtitle {
-    color: #795438;
-    font-size: 18px;
 }
 .section-title {
     color: #C66A28;
-    font-size: 30px;
+    font-size: 28px;
     font-weight: bold;
-}
-.product-card {
-    background-color: #FFFFFF;
-    padding: 22px;
-    border-radius: 16px;
-    border: 1px solid #F0DFC9;
-    text-align: center;
-    min-height: 175px;
-}
-.product-icon {
-    font-size: 48px;
-}
-.product-name {
-    color: #754522;
-    font-size: 19px;
-    font-weight: bold;
-}
-.product-category {
-    color: #98765A;
-    font-size: 14px;
 }
 div.stButton > button {
     background-color: #D97732;
@@ -66,42 +47,133 @@ div.stButton > button {
 """, unsafe_allow_html=True)
 
 
-# =====================================
-# DATA MENU AWAL NYAM.YUK
-# =====================================
+# ==========================================
+# KONEKSI GOOGLE SHEETS DAN DRIVE
+# ==========================================
 
-menu = {
-    "Makanan": [
-        {"nama": "Nasi Goreng", "ikon": "🍛"},
-        {"nama": "Mie Goreng", "ikon": "🍜"},
-        {"nama": "Mie Nasi Goreng", "ikon": "🍝"},
-        {"nama": "Nasi Ayam Geprek", "ikon": "🍗"},
-        {"nama": "Kentang Goreng", "ikon": "🍟"},
-        {"nama": "Cireng", "ikon": "🥟"},
-        {"nama": "Dimsum", "ikon": "🥟"},
-        {"nama": "Sosis Goreng", "ikon": "🌭"},
-        {"nama": "Nugget Ayam", "ikon": "🍗"},
-        {"nama": "Pisang Goreng", "ikon": "🍌"},
-    ],
-    "Minuman": [
-        {"nama": "Es Coklat", "ikon": "🍫"},
-        {"nama": "Es Teh", "ikon": "🧋"},
-        {"nama": "Cappuccino Dingin", "ikon": "☕"},
-        {"nama": "Es Jeruk Peras", "ikon": "🍊"},
-        {"nama": "Pudding Mangga", "ikon": "🥭"},
-        {"nama": "Salad Buah", "ikon": "🍓"},
-    ]
-}
+@st.cache_resource
+def koneksi_google():
+
+    info = dict(st.secrets["gcp_service_account"])
+
+    credentials = Credentials.from_service_account_info(
+        info,
+        scopes=[
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive"
+        ]
+    )
+
+    gc = gspread.authorize(credentials)
+
+    spreadsheet = gc.open_by_key(info["spreadsheet_id"])
+
+    drive = build(
+        "drive",
+        "v3",
+        credentials=credentials,
+        cache_discovery=False
+    )
+
+    return spreadsheet, drive
 
 
-# =====================================
-# NAVIGASI SIDEBAR
-# =====================================
+# ==========================================
+# MENYIAPKAN DATABASE
+# ==========================================
+
+def siapkan_database(spreadsheet):
+
+    try:
+        produk = spreadsheet.worksheet("Sheet1")
+    except Exception:
+        try:
+            produk = spreadsheet.worksheet("Produk")
+        except Exception:
+            produk = spreadsheet.add_worksheet(
+                title="Produk",
+                rows=1000,
+                cols=6
+            )
+
+    if not produk.row_values(1):
+        produk.append_row([
+            "ID", "Nama Produk", "Kategori",
+            "Harga", "Deskripsi", "Foto"
+        ])
+
+    try:
+        tahapan = spreadsheet.worksheet("Tahapan")
+    except Exception:
+        tahapan = spreadsheet.add_worksheet(
+            title="Tahapan",
+            rows=500,
+            cols=3
+        )
+        tahapan.append_row(["Tahap", "Bagian", "Isi"])
+
+    return produk, tahapan
+
+
+# ==========================================
+# MEMBACA DATA PRODUK
+# ==========================================
+
+def baca_produk(sheet):
+
+    data = sheet.get_all_records()
+
+    if not data:
+        return pd.DataFrame(
+            columns=[
+                "ID", "Nama Produk", "Kategori",
+                "Harga", "Deskripsi", "Foto"
+            ]
+        )
+
+    return pd.DataFrame(data)
+
+
+# ==========================================
+# UPLOAD FOTO KE GOOGLE DRIVE
+# ==========================================
+
+def upload_foto(drive, file, folder_id):
+
+    media = MediaIoBaseUpload(
+        io.BytesIO(file.getvalue()),
+        mimetype=file.type,
+        resumable=True
+    )
+
+    hasil = drive.files().create(
+        body={
+            "name": file.name,
+            "parents": [folder_id]
+        },
+        media_body=media,
+        fields="id"
+    ).execute()
+
+    file_id = hasil["id"]
+
+    drive.permissions().create(
+        fileId=file_id,
+        body={"type": "anyone", "role": "reader"}
+    ).execute()
+
+    return f"https://drive.google.com/uc?export=view&id={file_id}"
+
+
+# ==========================================
+# SIDEBAR
+# ==========================================
 
 st.sidebar.markdown(
-    "<h1 style='color:#C66A28;'>🍜 Nyam.Yuk</h1>",
+    "<h1 style='color:#C66A28;'>Nyam.Yuk</h1>",
     unsafe_allow_html=True
 )
+
 st.sidebar.caption("Teman Kuliner Favoritmu")
 st.sidebar.divider()
 
@@ -111,125 +183,100 @@ mode = st.sidebar.radio(
 )
 
 
-# =====================================
+# ==========================================
+# KONEKSI DATABASE
+# ==========================================
+
+try:
+    spreadsheet, drive = koneksi_google()
+    sheet_produk, sheet_tahapan = siapkan_database(spreadsheet)
+    database_aktif = True
+
+except Exception as e:
+    database_aktif = False
+    st.error("Koneksi database belum berhasil.")
+    st.error(str(e))
+    st.info(
+        "Periksa kembali Google Sheets, Google Drive, "
+        "dan pengaturan Secrets Streamlit."
+    )
+
+
+# ==========================================
 # HALAMAN PUBLIK
-# =====================================
+# ==========================================
 
 if mode == "Halaman Publik":
 
-    # BANNER UTAMA
     st.markdown(
         '<p class="main-title">Selamat Datang di Nyam.Yuk!</p>',
         unsafe_allow_html=True
     )
 
-    st.markdown(
-        '<p class="subtitle">'
-        'Temukan makanan dan minuman favoritmu di sini.'
-        '</p>',
-        unsafe_allow_html=True
-    )
-
-    col1, col2 = st.columns([1.2, 1])
-
-    with col1:
-        st.markdown("### 🍽️ Nikmati Kelezatan Setiap Hari")
-        st.write(
-            "Nyam.Yuk hadir dengan berbagai pilihan makanan "
-            "dan minuman yang lezat, praktis, serta ramah di kantong."
-        )
-        st.write(
-            "Temukan menu favoritmu dan nikmati pengalaman "
-            "kuliner bersama Nyam.Yuk!"
-        )
-
-    with col2:
-        st.image(
-            "https://images.unsplash.com/photo-1547592180-85f173990554"
-            "?auto=format&fit=crop&w=1000&q=85",
-            use_container_width=True
-        )
-
-    st.divider()
-
-    # PROFIL USAHA
-    st.markdown(
-        '<p class="section-title">Tentang Nyam.Yuk</p>',
-        unsafe_allow_html=True
-    )
-
     st.write(
-        "Nyam.Yuk merupakan usaha kuliner yang menyediakan "
-        "berbagai pilihan makanan dan minuman dengan cita rasa "
-        "lezat dan harga yang terjangkau."
+        "Temukan makanan dan minuman favoritmu "
+        "bersama Nyam.Yuk."
     )
 
     st.divider()
 
-    # KATALOG PRODUK
     st.markdown(
-        '<p class="section-title">Menu Favorit Kami</p>',
+        '<p class="section-title">Menu Kami</p>',
         unsafe_allow_html=True
     )
 
-    kategori = st.selectbox(
-        "Pilih kategori menu",
-        ["Semua Menu", "Makanan", "Minuman"]
-    )
+    if database_aktif:
 
-    if kategori == "Semua Menu":
-        daftar_menu = (
-            menu["Makanan"] + menu["Minuman"]
+        df = baca_produk(sheet_produk)
+
+        kategori = st.selectbox(
+            "Pilih kategori",
+            ["Semua Menu", "Makanan", "Minuman"]
         )
+
+        if kategori != "Semua Menu":
+            df = df[df["Kategori"] == kategori]
+
+        if df.empty:
+            st.info(
+                "Belum ada produk. "
+                "Admin dapat menambahkan menu melalui halaman Admin."
+            )
+
+        else:
+
+            kolom = st.columns(3)
+
+            for i, (_, produk) in enumerate(df.iterrows()):
+
+                with kolom[i % 3]:
+
+                    if produk["Foto"]:
+                        try:
+                            st.image(
+                                produk["Foto"],
+                                use_container_width=True
+                            )
+                        except Exception:
+                            st.warning("Foto tidak dapat ditampilkan.")
+
+                    st.subheader(str(produk["Nama Produk"]))
+
+                    st.write(
+                        f"Kategori: {produk['Kategori']}"
+                    )
+
+                    st.write(
+                        f"Harga: Rp{int(produk['Harga']):,}".replace(",", ".")
+                    )
+
+                    if produk["Deskripsi"]:
+                        st.write(produk["Deskripsi"])
+
+                    st.divider()
+
     else:
-        daftar_menu = menu[kategori]
-
-    kolom_per_baris = 3
-
-    for i in range(0, len(daftar_menu), kolom_per_baris):
-        kolom = st.columns(kolom_per_baris)
-
-        for j, produk in enumerate(
-            daftar_menu[i:i + kolom_per_baris]
-        ):
-            with kolom[j]:
-                st.markdown(
-                    f"""
-                    <div class="product-card">
-                        <div class="product-icon">
-                            {produk['ikon']}
-                        </div>
-                        <div class="product-name">
-                            {produk['nama']}
-                        </div>
-                        <div class="product-category">
-                            Nyam.Yuk Menu
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-
-    st.divider()
-
-    # INFORMASI
-    st.markdown(
-        '<p class="section-title">Mengapa Nyam.Yuk?</p>',
-        unsafe_allow_html=True
-    )
-
-    a, b, c = st.columns(3)
-
-    a.markdown("### 🍜")
-    a.write("Pilihan menu beragam")
-
-    b.markdown("### ❤️")
-    b.write("Rasa yang menggugah selera")
-
-    c.markdown("### 💰")
-    c.write("Harga terjangkau")
-
-    st.divider()
+        st.warning("Menu belum dapat ditampilkan karena database belum terhubung.")
 
     st.markdown(
         "<h3 style='text-align:center;color:#C66A28;'>"
@@ -238,17 +285,10 @@ if mode == "Halaman Publik":
         unsafe_allow_html=True
     )
 
-    st.markdown(
-        "<p style='text-align:center;color:#98765A;'>"
-        "© Nyam.Yuk | Website Usaha Kuliner"
-        "</p>",
-        unsafe_allow_html=True
-    )
 
-
-# =====================================
+# ==========================================
 # HALAMAN ADMIN
-# =====================================
+# ==========================================
 
 elif mode == "Halaman Admin":
 
@@ -267,16 +307,20 @@ elif mode == "Halaman Admin":
         st.subheader("Login Pemilik Nyam.Yuk")
 
         with st.form("login_form"):
+
             password = st.text_input(
                 "Password Admin",
                 type="password"
             )
+
             masuk = st.form_submit_button("Masuk")
 
         if masuk:
+
             if password == admin_password:
                 st.session_state.admin_login = True
                 st.rerun()
+
             else:
                 st.error("Password yang kamu masukkan salah.")
 
@@ -288,100 +332,373 @@ elif mode == "Halaman Admin":
             st.session_state.admin_login = False
             st.rerun()
 
-        tahapan = {
-            "Perencanaan Usaha": [
-                "Konsep usaha",
-                "Target konsumen",
-                "Jenis produk",
-                "Strategi penjualan"
-            ],
-            "Perencanaan Modal": [
-                "Modal awal",
-                "Biaya operasional",
-                "Sumber pendanaan"
-            ],
-            "Persiapan Produk": [
-                "Daftar menu",
-                "Resep",
-                "Bahan baku",
-                "HPP",
-                "Harga jual"
-            ],
-            "Persiapan Operasional": [
-                "Peralatan",
-                "Bahan baku",
-                "Kemasan",
-                "Tempat usaha"
-            ],
-            "Pelaksanaan Penjualan": [
-                "Produksi",
-                "Pesanan",
-                "Transaksi",
-                "Stok"
-            ],
-            "Pengelolaan Keuangan": [
-                "Omzet",
-                "Biaya",
-                "Keuntungan",
-                "Arus kas"
-            ],
-            "Evaluasi Usaha": [
-                "Menu terlaris",
-                "Keuntungan",
-                "Pengeluaran",
-                "Perkembangan penjualan"
-            ],
-            "Pengembangan Usaha": [
-                "Rencana pengembangan",
-                "Inovasi produk",
-                "Strategi pemasaran",
-                "Target usaha"
-            ]
-        }
-
         halaman = st.sidebar.selectbox(
             "Navigasi Pengelolaan Usaha",
-            ["Dashboard"] + list(tahapan.keys())
+            [
+                "Dashboard",
+                "Kelola Produk",
+                "Perencanaan Usaha",
+                "Perencanaan Modal",
+                "Persiapan Produk",
+                "Persiapan Operasional",
+                "Pelaksanaan Penjualan",
+                "Pengelolaan Keuangan",
+                "Evaluasi Usaha",
+                "Pengembangan Usaha"
+            ]
         )
+
+        # ==================================
+        # DASHBOARD
+        # ==================================
 
         if halaman == "Dashboard":
 
             st.title("Dashboard Nyam.Yuk")
-            st.write(
-                "Selamat datang di pusat pengelolaan usaha."
-            )
+
+            df = baca_produk(sheet_produk)
 
             col1, col2, col3 = st.columns(3)
 
-            col1.metric("Total Menu", "16")
-            col2.metric("Total Penjualan", "Belum tersedia")
-            col3.metric("Keuntungan", "Belum tersedia")
+            col1.metric("Total Menu", len(df))
+            col2.metric("Kategori Menu", df["Kategori"].nunique() if not df.empty else 0)
+            col3.metric("Status Website", "Aktif")
 
             st.divider()
-            st.subheader("Delapan Tahapan Usaha")
 
-            for nomor, nama in enumerate(
-                tahapan.keys(), start=1
-            ):
-                st.write(f"**Tahap {nomor} — {nama}**")
+            st.write("Selamat datang di pusat pengelolaan usaha Nyam.Yuk.")
+
+        # ==================================
+        # KELOLA PRODUK
+        # ==================================
+
+        elif halaman == "Kelola Produk":
+
+            st.title("Kelola Menu Nyam.Yuk")
+
+            tab1, tab2, tab3 = st.tabs([
+                "Tambah Produk",
+                "Edit Produk",
+                "Hapus Produk"
+            ])
+
+            with tab1:
+
+                st.subheader("Tambahkan Menu Baru")
+
+                with st.form("form_tambah_produk"):
+
+                    nama = st.text_input("Nama Produk")
+
+                    kategori = st.selectbox(
+                        "Kategori",
+                        ["Makanan", "Minuman"]
+                    )
+
+                    harga = st.number_input(
+                        "Harga Produk (Rp)",
+                        min_value=0,
+                        step=1000
+                    )
+
+                    deskripsi = st.text_area("Deskripsi Produk")
+
+                    foto = st.file_uploader(
+                        "Upload Foto Produk",
+                        type=["jpg", "jpeg", "png", "webp"]
+                    )
+
+                    simpan = st.form_submit_button("Simpan Produk")
+
+                if simpan:
+
+                    if not nama:
+                        st.warning("Nama produk harus diisi.")
+
+                    elif harga <= 0:
+                        st.warning("Harga produk harus lebih dari nol.")
+
+                    else:
+
+                        try:
+
+                            link_foto = ""
+
+                            if foto is not None:
+                                folder_id = st.secrets[
+                                    "gcp_service_account"
+                                ]["drive_folder_id"]
+
+                                link_foto = upload_foto(
+                                    drive,
+                                    foto,
+                                    folder_id
+                                )
+
+                            sheet_produk.append_row([
+                                str(uuid.uuid4())[:8],
+                                nama,
+                                kategori,
+                                int(harga),
+                                deskripsi,
+                                link_foto
+                            ])
+
+                            st.success("Produk berhasil ditambahkan!")
+                            st.rerun()
+
+                        except Exception as e:
+                            st.error(f"Gagal menyimpan produk: {e}")
+
+            with tab2:
+
+                st.subheader("Edit Data Produk")
+
+                df = baca_produk(sheet_produk)
+
+                if df.empty:
+                    st.info("Belum ada produk.")
+
+                else:
+
+                    pilihan = st.selectbox(
+                        "Pilih Produk",
+                        df["ID"].astype(str).tolist()
+                    )
+
+                    produk = df[df["ID"].astype(str) == pilihan].iloc[0]
+
+                    with st.form("form_edit_produk"):
+
+                        nama_baru = st.text_input(
+                            "Nama Produk",
+                            value=str(produk["Nama Produk"])
+                        )
+
+                        kategori_baru = st.selectbox(
+                            "Kategori",
+                            ["Makanan", "Minuman"],
+                            index=0 if produk["Kategori"] == "Makanan" else 1
+                        )
+
+                        harga_baru = st.number_input(
+                            "Harga",
+                            min_value=0,
+                            value=int(produk["Harga"]),
+                            step=1000
+                        )
+
+                        deskripsi_baru = st.text_area(
+                            "Deskripsi",
+                            value=str(produk["Deskripsi"])
+                        )
+
+                        foto_baru = st.file_uploader(
+                            "Ganti Foto (opsional)",
+                            type=["jpg", "jpeg", "png", "webp"]
+                        )
+
+                        update = st.form_submit_button("Simpan Perubahan")
+
+                    if update:
+
+                        try:
+
+                            link_foto = produk["Foto"]
+
+                            if foto_baru is not None:
+
+                                folder_id = st.secrets[
+                                    "gcp_service_account"
+                                ]["drive_folder_id"]
+
+                                link_foto = upload_foto(
+                                    drive,
+                                    foto_baru,
+                                    folder_id
+                                )
+
+                            nomor_baris = df.index[
+                                df["ID"].astype(str) == pilihan
+                            ][0] + 2
+
+                            sheet_produk.update(
+                                range_name=f"B{nomor_baris}:F{nomor_baris}",
+                                values=[[
+                                    nama_baru,
+                                    kategori_baru,
+                                    int(harga_baru),
+                                    deskripsi_baru,
+                                    link_foto
+                                ]]
+                            )
+
+                            st.success("Produk berhasil diperbarui!")
+                            st.rerun()
+
+                        except Exception as e:
+                            st.error(f"Gagal memperbarui produk: {e}")
+
+            with tab3:
+
+                st.subheader("Hapus Produk")
+
+                df = baca_produk(sheet_produk)
+
+                if df.empty:
+                    st.info("Belum ada produk.")
+
+                else:
+
+                    pilihan_hapus = st.selectbox(
+                        "Pilih produk yang akan dihapus",
+                        df["ID"].astype(str).tolist(),
+                        key="hapus_produk"
+                    )
+
+                    if st.button("Hapus Produk"):
+
+                        nomor_baris = df.index[
+                            df["ID"].astype(str) == pilihan_hapus
+                        ][0] + 2
+
+                        sheet_produk.delete_rows(nomor_baris)
+
+                        st.success("Produk berhasil dihapus!")
+                        st.rerun()
+
+        # ==================================
+        # DELAPAN TAHAPAN USAHA
+        # ==================================
 
         else:
+
+            tahapan = {
+                "Perencanaan Usaha": [
+                    "Konsep usaha",
+                    "Target konsumen",
+                    "Jenis produk",
+                    "Strategi penjualan"
+                ],
+                "Perencanaan Modal": [
+                    "Modal awal",
+                    "Biaya operasional",
+                    "Sumber pendanaan"
+                ],
+                "Persiapan Produk": [
+                    "Daftar menu",
+                    "Resep",
+                    "Bahan baku",
+                    "HPP",
+                    "Harga jual"
+                ],
+                "Persiapan Operasional": [
+                    "Peralatan",
+                    "Bahan baku",
+                    "Kemasan",
+                    "Tempat usaha"
+                ],
+                "Pelaksanaan Penjualan": [
+                    "Produksi",
+                    "Pesanan",
+                    "Transaksi",
+                    "Stok"
+                ],
+                "Pengelolaan Keuangan": [
+                    "Omzet",
+                    "Biaya",
+                    "Keuntungan",
+                    "Arus kas"
+                ],
+                "Evaluasi Usaha": [
+                    "Menu terlaris",
+                    "Keuntungan",
+                    "Pengeluaran",
+                    "Perkembangan penjualan"
+                ],
+                "Pengembangan Usaha": [
+                    "Rencana pengembangan",
+                    "Inovasi produk",
+                    "Strategi pemasaran",
+                    "Target usaha"
+                ]
+            }
 
             nomor = list(tahapan.keys()).index(halaman) + 1
 
             st.title(f"Tahap {nomor} — {halaman}")
 
+            data_lama = sheet_tahapan.get_all_records()
+
             for item in tahapan[halaman]:
 
-                st.subheader(item)
+                isi_lama = ""
 
-                st.text_area(
-                    f"Isi {item}",
-                    placeholder=f"Tuliskan informasi {item}...",
-                    key=f"{halaman}_{item}"
+                for baris in data_lama:
+                    if (
+                        baris.get("Tahap") == halaman
+                        and baris.get("Bagian") == item
+                    ):
+                        isi_lama = baris.get("Isi", "")
+                        break
+
+                st.session_state.setdefault(
+                    f"isi_{halaman}_{item}",
+                    isi_lama
                 )
 
-            st.info(
-                "Penyimpanan permanen ke Google Sheets "
-                "akan dihubungkan pada tahap selanjutnya."
-            )
+            with st.form(f"form_{halaman}"):
+
+                hasil_input = {}
+
+                for item in tahapan[halaman]:
+
+                    hasil_input[item] = st.text_area(
+                        item,
+                        key=f"form_input_{halaman}_{item}",
+                        value=next(
+                            (
+                                str(b.get("Isi", ""))
+                                for b in data_lama
+                                if b.get("Tahap") == halaman
+                                and b.get("Bagian") == item
+                            ),
+                            ""
+                        )
+                    )
+
+                simpan_tahap = st.form_submit_button("Simpan Tahap")
+
+            if simpan_tahap:
+
+                data_lama = sheet_tahapan.get_all_records()
+
+                for item, isi in hasil_input.items():
+
+                    ditemukan = False
+
+                    for nomor_baris, baris in enumerate(data_lama, start=2):
+
+                        if (
+                            baris.get("Tahap") == halaman
+                            and baris.get("Bagian") == item
+                        ):
+
+                            sheet_tahapan.update(
+                                range_name=f"A{nomor_baris}:C{nomor_baris}",
+                                values=[[halaman, item, isi]]
+                            )
+
+                            ditemukan = True
+                            break
+
+                    if not ditemukan:
+
+                        sheet_tahapan.append_row([
+                            halaman,
+                            item,
+                            isi
+                        ])
+
+                st.success("Data tahapan berhasil disimpan!")
+                st.rerun()
