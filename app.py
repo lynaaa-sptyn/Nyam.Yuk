@@ -1,38 +1,60 @@
-
 import streamlit as st
 
-# ==========================================
-# KONFIGURASI WEBSITE
-# ==========================================
+# =====================================
+# PENGATURAN WEBSITE
+# =====================================
 
 st.set_page_config(
-    page_title="Nyam.Yuk | Usaha Kuliner",
+    page_title="Nyam.Yuk | Kuliner",
     page_icon="🍜",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
 
-# Warna dan tampilan
+# =====================================
+# DESAIN WEBSITE
+# =====================================
+
 st.markdown("""
 <style>
 .stApp {
     background-color: #FFF9F0;
 }
 [data-testid="stSidebar"] {
-    background-color: #F8E6CE;
+    background-color: #F7E5CF;
 }
 .main-title {
     color: #C66A28;
     font-size: 42px;
-    font-weight: bold;
+    font-weight: 800;
 }
 .subtitle {
-    color: #805333;
-    font-size: 17px;
+    color: #795438;
+    font-size: 18px;
 }
 .section-title {
     color: #C66A28;
+    font-size: 30px;
     font-weight: bold;
+}
+.product-card {
+    background-color: #FFFFFF;
+    padding: 22px;
+    border-radius: 16px;
+    border: 1px solid #F0DFC9;
+    text-align: center;
+    min-height: 175px;
+}
+.product-icon {
+    font-size: 48px;
+}
+.product-name {
+    color: #754522;
+    font-size: 19px;
+    font-weight: bold;
+}
+.product-category {
+    color: #98765A;
+    font-size: 14px;
 }
 div.stButton > button {
     background-color: #D97732;
@@ -43,103 +65,96 @@ div.stButton > button {
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# DATA NAVIGASI
-# ==========================================
 
-tahapan = {
-    "Perencanaan Usaha": [
-        "Konsep usaha",
-        "Target konsumen",
-        "Jenis produk",
-        "Strategi penjualan"
+# =====================================
+# DATA MENU AWAL NYAM.YUK
+# =====================================
+
+menu = {
+    "Makanan": [
+        {"nama": "Nasi Goreng", "ikon": "🍛"},
+        {"nama": "Mie Goreng", "ikon": "🍜"},
+        {"nama": "Mie Nasi Goreng", "ikon": "🍝"},
+        {"nama": "Nasi Ayam Geprek", "ikon": "🍗"},
+        {"nama": "Kentang Goreng", "ikon": "🍟"},
+        {"nama": "Cireng", "ikon": "🥟"},
+        {"nama": "Dimsum", "ikon": "🥟"},
+        {"nama": "Sosis Goreng", "ikon": "🌭"},
+        {"nama": "Nugget Ayam", "ikon": "🍗"},
+        {"nama": "Pisang Goreng", "ikon": "🍌"},
     ],
-    "Perencanaan Modal": [
-        "Modal awal",
-        "Biaya operasional",
-        "Sumber pendanaan"
-    ],
-    "Persiapan Produk": [
-        "Daftar menu",
-        "Resep",
-        "Bahan baku",
-        "HPP",
-        "Harga jual"
-    ],
-    "Persiapan Operasional": [
-        "Peralatan",
-        "Bahan baku",
-        "Kemasan",
-        "Tempat usaha"
-    ],
-    "Pelaksanaan Penjualan": [
-        "Produksi",
-        "Pesanan",
-        "Transaksi",
-        "Stok"
-    ],
-    "Pengelolaan Keuangan": [
-        "Omzet",
-        "Biaya",
-        "Keuntungan",
-        "Arus kas"
-    ],
-    "Evaluasi Usaha": [
-        "Menu terlaris",
-        "Keuntungan",
-        "Pengeluaran",
-        "Perkembangan penjualan"
-    ],
-    "Pengembangan Usaha": [
-        "Rencana pengembangan",
-        "Inovasi produk",
-        "Strategi pemasaran",
-        "Target usaha"
+    "Minuman": [
+        {"nama": "Es Coklat", "ikon": "🍫"},
+        {"nama": "Es Teh", "ikon": "🧋"},
+        {"nama": "Cappuccino Dingin", "ikon": "☕"},
+        {"nama": "Es Jeruk Peras", "ikon": "🍊"},
+        {"nama": "Pudding Mangga", "ikon": "🥭"},
+        {"nama": "Salad Buah", "ikon": "🍓"},
     ]
 }
 
-# ==========================================
-# SIDEBAR
-# ==========================================
+
+# =====================================
+# NAVIGASI SIDEBAR
+# =====================================
 
 st.sidebar.markdown(
     "<h1 style='color:#C66A28;'>🍜 Nyam.Yuk</h1>",
     unsafe_allow_html=True
 )
-st.sidebar.caption("Website Pengelolaan Usaha Kuliner")
+st.sidebar.caption("Teman Kuliner Favoritmu")
 st.sidebar.divider()
 
 mode = st.sidebar.radio(
-    "Pilih halaman",
+    "Pilih Halaman",
     ["Halaman Publik", "Halaman Admin"]
 )
 
-# ==========================================
+
+# =====================================
 # HALAMAN PUBLIK
-# ==========================================
+# =====================================
 
 if mode == "Halaman Publik":
 
+    # BANNER UTAMA
     st.markdown(
         '<p class="main-title">Selamat Datang di Nyam.Yuk!</p>',
         unsafe_allow_html=True
     )
 
     st.markdown(
-        '<p class="subtitle">Nikmati berbagai pilihan makanan dan minuman favoritmu.</p>',
+        '<p class="subtitle">'
+        'Temukan makanan dan minuman favoritmu di sini.'
+        '</p>',
         unsafe_allow_html=True
     )
 
-    st.image(
-        "https://images.unsplash.com/photo-1547592180-85f173990554"
-        "?auto=format&fit=crop&w=1400&q=85",
-        use_container_width=True
-    )
+    col1, col2 = st.columns([1.2, 1])
+
+    with col1:
+        st.markdown("### 🍽️ Nikmati Kelezatan Setiap Hari")
+        st.write(
+            "Nyam.Yuk hadir dengan berbagai pilihan makanan "
+            "dan minuman yang lezat, praktis, serta ramah di kantong."
+        )
+        st.write(
+            "Temukan menu favoritmu dan nikmati pengalaman "
+            "kuliner bersama Nyam.Yuk!"
+        )
+
+    with col2:
+        st.image(
+            "https://images.unsplash.com/photo-1547592180-85f173990554"
+            "?auto=format&fit=crop&w=1000&q=85",
+            use_container_width=True
+        )
 
     st.divider()
 
+    # PROFIL USAHA
     st.markdown(
-        '<h2 class="section-title">Tentang Nyam.Yuk</h2>',
+        '<p class="section-title">Tentang Nyam.Yuk</p>',
         unsafe_allow_html=True
     )
 
@@ -151,49 +166,101 @@ if mode == "Halaman Publik":
 
     st.divider()
 
+    # KATALOG PRODUK
     st.markdown(
-        '<h2 class="section-title">Kategori Menu</h2>',
+        '<p class="section-title">Menu Favorit Kami</p>',
         unsafe_allow_html=True
     )
 
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.subheader("🍛 Makanan")
-        st.write("Berbagai pilihan makanan lezat.")
-
-    with col2:
-        st.subheader("🥤 Minuman")
-        st.write("Berbagai pilihan minuman segar.")
-
-    st.info(
-        "Daftar produk, foto, dan harga akan ditampilkan "
-        "setelah data menu dihubungkan."
+    kategori = st.selectbox(
+        "Pilih kategori menu",
+        ["Semua Menu", "Makanan", "Minuman"]
     )
 
-    st.divider()
-    st.caption("© Nyam.Yuk | Website Usaha Kuliner")
+    if kategori == "Semua Menu":
+        daftar_menu = (
+            menu["Makanan"] + menu["Minuman"]
+        )
+    else:
+        daftar_menu = menu[kategori]
 
-# ==========================================
+    kolom_per_baris = 3
+
+    for i in range(0, len(daftar_menu), kolom_per_baris):
+        kolom = st.columns(kolom_per_baris)
+
+        for j, produk in enumerate(
+            daftar_menu[i:i + kolom_per_baris]
+        ):
+            with kolom[j]:
+                st.markdown(
+                    f"""
+                    <div class="product-card">
+                        <div class="product-icon">
+                            {produk['ikon']}
+                        </div>
+                        <div class="product-name">
+                            {produk['nama']}
+                        </div>
+                        <div class="product-category">
+                            Nyam.Yuk Menu
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+    st.divider()
+
+    # INFORMASI
+    st.markdown(
+        '<p class="section-title">Mengapa Nyam.Yuk?</p>',
+        unsafe_allow_html=True
+    )
+
+    a, b, c = st.columns(3)
+
+    a.markdown("### 🍜")
+    a.write("Pilihan menu beragam")
+
+    b.markdown("### ❤️")
+    b.write("Rasa yang menggugah selera")
+
+    c.markdown("### 💰")
+    c.write("Harga terjangkau")
+
+    st.divider()
+
+    st.markdown(
+        "<h3 style='text-align:center;color:#C66A28;'>"
+        "Nyam.Yuk — Yuk, Nikmati Kelezatannya!"
+        "</h3>",
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        "<p style='text-align:center;color:#98765A;'>"
+        "© Nyam.Yuk | Website Usaha Kuliner"
+        "</p>",
+        unsafe_allow_html=True
+    )
+
+
+# =====================================
 # HALAMAN ADMIN
-# ==========================================
+# =====================================
 
 elif mode == "Halaman Admin":
 
     st.markdown(
-        '<h1 class="main-title">Halaman Admin</h1>',
+        '<p class="main-title">Admin Nyam.Yuk</p>',
         unsafe_allow_html=True
     )
 
-    # Password sementara. Nantinya diganti melalui Streamlit Secrets.
     try:
         admin_password = st.secrets["ADMIN_PASSWORD"]
     except Exception:
         admin_password = "GantiPassword123!"
-        st.warning(
-            "Masih menggunakan password sementara. "
-            "Ganti melalui Streamlit Secrets sebelum website dipublikasikan."
-        )
 
     if not st.session_state.get("admin_login", False):
 
@@ -217,9 +284,60 @@ elif mode == "Halaman Admin":
 
         st.success("Berhasil masuk sebagai Admin.")
 
-        if st.sidebar.button("Keluar / Logout"):
+        if st.sidebar.button("Logout"):
             st.session_state.admin_login = False
             st.rerun()
+
+        tahapan = {
+            "Perencanaan Usaha": [
+                "Konsep usaha",
+                "Target konsumen",
+                "Jenis produk",
+                "Strategi penjualan"
+            ],
+            "Perencanaan Modal": [
+                "Modal awal",
+                "Biaya operasional",
+                "Sumber pendanaan"
+            ],
+            "Persiapan Produk": [
+                "Daftar menu",
+                "Resep",
+                "Bahan baku",
+                "HPP",
+                "Harga jual"
+            ],
+            "Persiapan Operasional": [
+                "Peralatan",
+                "Bahan baku",
+                "Kemasan",
+                "Tempat usaha"
+            ],
+            "Pelaksanaan Penjualan": [
+                "Produksi",
+                "Pesanan",
+                "Transaksi",
+                "Stok"
+            ],
+            "Pengelolaan Keuangan": [
+                "Omzet",
+                "Biaya",
+                "Keuntungan",
+                "Arus kas"
+            ],
+            "Evaluasi Usaha": [
+                "Menu terlaris",
+                "Keuntungan",
+                "Pengeluaran",
+                "Perkembangan penjualan"
+            ],
+            "Pengembangan Usaha": [
+                "Rencana pengembangan",
+                "Inovasi produk",
+                "Strategi pemasaran",
+                "Target usaha"
+            ]
+        }
 
         halaman = st.sidebar.selectbox(
             "Navigasi Pengelolaan Usaha",
@@ -230,19 +348,21 @@ elif mode == "Halaman Admin":
 
             st.title("Dashboard Nyam.Yuk")
             st.write(
-                "Selamat datang di pusat pengelolaan usaha Nyam.Yuk."
+                "Selamat datang di pusat pengelolaan usaha."
             )
 
             col1, col2, col3 = st.columns(3)
 
-            col1.metric("Total Menu", "Belum tersedia")
+            col1.metric("Total Menu", "16")
             col2.metric("Total Penjualan", "Belum tersedia")
             col3.metric("Keuntungan", "Belum tersedia")
 
             st.divider()
-            st.subheader("Delapan Tahapan Pengelolaan Usaha")
+            st.subheader("Delapan Tahapan Usaha")
 
-            for nomor, nama in enumerate(tahapan.keys(), start=1):
+            for nomor, nama in enumerate(
+                tahapan.keys(), start=1
+            ):
                 st.write(f"**Tahap {nomor} — {nama}**")
 
         else:
@@ -250,10 +370,6 @@ elif mode == "Halaman Admin":
             nomor = list(tahapan.keys()).index(halaman) + 1
 
             st.title(f"Tahap {nomor} — {halaman}")
-            st.write(
-                "Silakan isi informasi pengelolaan usaha "
-                "pada bagian berikut."
-            )
 
             for item in tahapan[halaman]:
 
@@ -261,13 +377,11 @@ elif mode == "Halaman Admin":
 
                 st.text_area(
                     f"Isi {item}",
-                    placeholder=f"Tuliskan informasi {item} di sini...",
+                    placeholder=f"Tuliskan informasi {item}...",
                     key=f"{halaman}_{item}"
                 )
 
             st.info(
-                "Formulir ini merupakan tampilan awal. "
                 "Penyimpanan permanen ke Google Sheets "
-                "akan kita buat pada tahap berikutnya."
+                "akan dihubungkan pada tahap selanjutnya."
             )
-
