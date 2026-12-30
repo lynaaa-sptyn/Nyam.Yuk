@@ -118,17 +118,27 @@ def hubungkan_google():
                 }
             },
             scopes=drive_scopes,
-            redirect_uri=oauth["redirect_uri"]
+            redirect_uri=oauth["redirect_uri"],
+            autogenerate_code_verifier=True
         )
 
         if "code" in st.query_params:
             kode = st.query_params["code"]
 
             try:
+                flow.code_verifier = st.session_state.get(
+                    "google_code_verifier"
+                )
+
+                if not flow.code_verifier:
+                    st.error("Sesi verifikasi Google tidak ditemukan. Silakan hubungkan ulang.")
+                    st.stop()
+
                 flow.fetch_token(code=kode)
                 token_baru = flow.credentials.refresh_token
 
                 st.query_params.clear()
+                st.session_state.pop("google_code_verifier", None)
 
                 if token_baru:
                     st.success("Otorisasi Google berhasil!")
@@ -136,7 +146,7 @@ def hubungkan_google():
                     st.code(token_baru)
                     st.info('Tambahkan refresh_token = "TOKEN_KAMU" di dalam bagian [google_oauth].')
                 else:
-                    st.error("Refresh token tidak diterima dari Google. Coba otorisasi ulang.")
+                    st.error("Refresh token tidak diterima dari Google.")
 
             except Exception as e:
                 st.query_params.clear()
@@ -150,6 +160,9 @@ def hubungkan_google():
                 access_type="offline",
                 prompt="consent"
             )
+
+            st.session_state["google_code_verifier"] = flow.code_verifier
+
             st.warning("Hubungkan akun Google untuk mengaktifkan upload foto.")
             st.link_button("Hubungkan Google Drive", url)
 
