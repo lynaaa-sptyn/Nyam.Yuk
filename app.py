@@ -121,18 +121,29 @@ def hubungkan_google():
             redirect_uri=oauth["redirect_uri"]
         )
 
-        if "code" in st.query_params:
-            flow.fetch_token(code=st.query_params["code"])
-            token_baru = flow.credentials.refresh_token
+       if "code" in st.query_params:
+    kode = st.query_params["code"]
 
+    try:
+        flow.fetch_token(code=kode)
+        token_baru = flow.credentials.refresh_token
+
+        st.query_params.clear()
+
+        if token_baru:
             st.success("Otorisasi Google berhasil!")
             st.write("Salin refresh token berikut ke Streamlit Secrets:")
             st.code(token_baru)
-            st.info(
-                'Tambahkan refresh_token = "TOKEN_KAMU" '
-                'di dalam bagian [google_oauth].'
-            )
-            st.stop()
+            st.info('Tambahkan refresh_token = "TOKEN_KAMU" di dalam bagian [google_oauth].')
+        else:
+            st.error("Refresh token tidak diterima dari Google. Coba otorisasi ulang.")
+
+    except Exception as e:
+        st.query_params.clear()
+        st.error("Otorisasi Google gagal.")
+        st.code(str(e))
+
+    st.stop()
         else:
             url, _ = flow.authorization_url(
                 access_type="offline",
