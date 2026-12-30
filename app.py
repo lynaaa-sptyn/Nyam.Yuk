@@ -180,14 +180,41 @@ def hubungkan_google():
 
 
 def baca_produk(sheet_produk):
-    records = sheet_produk.get_all_records()
-    if not records:
+    """Baca produk dan normalkan judul kolom, termasuk huruf kapital/typo lama."""
+    semua_baris = sheet_produk.get_all_values()
+    if len(semua_baris) <= 1:
         return pd.DataFrame(columns=HEADER_PRODUK)
-    df = pd.DataFrame(records)
-    for kolom in HEADER_PRODUK:
-        if kolom not in df.columns:
-            df[kolom] = ""
-    return df[HEADER_PRODUK]
+
+    header_asli = [str(x).strip() for x in semua_baris[0]]
+    alias = {
+        "id": "ID",
+        "nama produk": "Nama Produk",
+        "namaproduk": "Nama Produk",
+        "kategori": "Kategori",
+        "harga": "Harga",
+        "deskripsi": "Deskripsi",
+        "dekripsi": "Deskripsi",
+        "foto": "Foto",
+    }
+
+    indeks = {}
+    for nomor, nama_kolom in enumerate(header_asli):
+        kunci = nama_kolom.casefold().replace("_", " ").strip()
+        tujuan = alias.get(kunci)
+        if tujuan:
+            indeks[tujuan] = nomor
+
+    hasil = []
+    for baris in semua_baris[1:]:
+        if not any(str(nilai).strip() for nilai in baris):
+            continue
+        item = {}
+        for kolom in HEADER_PRODUK:
+            posisi = indeks.get(kolom)
+            item[kolom] = baris[posisi] if posisi is not None and posisi < len(baris) else ""
+        hasil.append(item)
+
+    return pd.DataFrame(hasil, columns=HEADER_PRODUK)
 
 
 def upload_foto(file, drive, folder_id):
