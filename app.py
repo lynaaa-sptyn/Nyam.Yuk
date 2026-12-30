@@ -1,4 +1,5 @@
 import io
+import re
 import uuid
 import secrets
 
@@ -243,7 +244,19 @@ def upload_foto(file, drive, folder_id):
         body={"type": "anyone", "role": "reader"},
         fields="id"
     ).execute()
-    return f"https://drive.google.com/uc?export=view&id={file_id}"
+    return f"https://drive.google.com/thumbnail?id={file_id}&sz=w1000"
+
+
+def url_foto_tampil(url):
+    """Ubah tautan berbagi Google Drive menjadi URL gambar thumbnail."""
+    url = str(url or "").strip()
+    if not url:
+        return ""
+    if "drive.google.com" in url:
+        cocok = re.search(r"(?:[?&]id=|/d/)([A-Za-z0-9_-]+)", url)
+        if cocok:
+            return f"https://drive.google.com/thumbnail?id={cocok.group(1)}&sz=w1000"
+    return url
 
 
 def simpan_produk(sheet_produk, data):
@@ -367,7 +380,7 @@ if mode == "Halaman Publik":
                         with st.container(border=True):
                             foto = str(produk.get("Foto", "") or "").strip()
                             if foto:
-                                st.image(foto, use_container_width=True)
+                                st.image(url_foto_tampil(foto), use_container_width=True)
                             st.subheader(str(produk.get("Nama Produk", "")))
                             st.caption(str(produk.get("Kategori", "")))
                             try:
@@ -533,7 +546,7 @@ elif mode == "Halaman Admin":
                     kiri, tengah, kanan = st.columns([1, 3, 1])
                     with kiri:
                         if str(produk.get("Foto", "")).strip():
-                            st.image(str(produk["Foto"]), use_container_width=True)
+                            st.image(url_foto_tampil(produk["Foto"]), use_container_width=True)
                     with tengah:
                         st.markdown(f"**{produk['Nama Produk']}**")
                         st.caption(f"{produk['Kategori']} • Rp{produk['Harga']}")
