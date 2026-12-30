@@ -5,9 +5,11 @@ import gspread
 import pandas as pd
 import streamlit as st
 from google.oauth2.service_account import Credentials
+from google.oauth2.credentials import Credentials as UserCredentials
+from google_auth_oauthlib.flow import Flow
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
-
 # =========================================================
 # PENGATURAN HALAMAN DAN DESAIN
 # =========================================================
@@ -37,7 +39,7 @@ HEADER_PRODUK = ["ID", "Nama Produk", "Kategori", "Harga", "Deskripsi", "Foto"]
 HEADER_TAHAPAN = ["Tahap", "Bagian", "Isi"]
 
 
-@st.cache_resource
+
 def hubungkan_google():
     info = dict(st.secrets["gcp_service_account"])
 
@@ -45,23 +47,23 @@ def hubungkan_google():
     drive_folder_id = info.pop("drive_folder_id", "").strip()
 
     if not spreadsheet_id:
-        raise ValueError("spreadsheet_id belum diisi di Streamlit Secrets.")
+        raise ValueError("spreadsheet_id belum diisi.")
     if not drive_folder_id:
-        raise ValueError("drive_folder_id belum diisi di Streamlit Secrets.")
+        raise ValueError("drive_folder_id belum diisi.")
 
-    scopes = [
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
+    # Koneksi Google Sheets menggunakan Service Account
+    scopes_sheets = [
+        "https://www.googleapis.com/auth/spreadsheets"
     ]
-    credentials = Credentials.from_service_account_info(info, scopes=scopes)
+    credentials = Credentials.from_service_account_info(
+        info, scopes=scopes_sheets
+    )
 
     client = gspread.authorize(credentials)
     spreadsheet = client.open_by_key(spreadsheet_id)
 
-    # Gunakan worksheet Produk jika ada. Jika belum ada, gunakan Sheet1
-    # (worksheet bawaan Google Sheets) agar data/header yang sudah dibuat
-    # tidak hilang.
     nama_worksheet = [ws.title for ws in spreadsheet.worksheets()]
+
     if "Produk" in nama_worksheet:
         sheet_produk = spreadsheet.worksheet("Produk")
     elif "Sheet1" in nama_worksheet:
@@ -84,18 +86,81 @@ def hubungkan_google():
     if not sheet_tahapan.row_values(1):
         sheet_tahapan.append_row(HEADER_TAHAPAN)
 
-    drive = build("drive", "v3", credentials=credentials, cache_discovery=False)
-    return sheet_produk, sheet_tahapan, drive, drive_folder_id
+    # Koneksi Google Drive menggunakan OAuth akun pribadi
+    oauth = st.secrets["google_oauth"]
 
+    drive_scopes = [
+        "https://www.googleapis.com/auth/drive"
+    ]
+
+    drive_credentials = None
+    refresh_token = oauth.get("refresh_token", "").strip()
+
+    if refresh_token:
+        drive_credentials = UserCredentials(
+            token=None,
+            refresh_token=refresh_token,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=oauth["client_id"],
+            client_secret=oauth["client_secret"],
+            scopes=drive_scopes
+        )
+        drive_credentials.refresh(Request())
+
+    elif mode == "Halaman Admin":
+        flow = Flow.from_client_config(
+            {
+                "web": {
+                    "client_id": oauth["client_id"],
+                    "client_secret": oauth["client_secret"],
+                    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                    "token_uri": "https://oauth2.googleapis.com/token"
+                }
+            },
+            scopes=drive_scopes,
+            redirect_uri=oauth["redirect_uri"]
+        )
+
+        if "code" in st.query_params:
+            flow.fetch_token(code=st.query_params["code"])
+            token_baru = flow.credentials.refresh_token
+
+            st.success("Otorisasi Google berhasil!")
+            st.write("Salin refresh token berikut ke Streamlit Secrets:")
+            st.code(token_baru)
+            st.info(
+                'Tambahkan refresh_token = "TOKEN_KAMU" '
+                'di dalam bagian [google_oauth].'
+            )
+            st.stop()
+        else:
+            url, _ = flow.authorization_url(
+                access_type="offline",
+                prompt="consent"
+            )
+            st.warning("Hubungkan akun Google untuk mengaktifkan upload foto.")
+            st.link_button("Hubungkan Google Drive", url)
+
+    drive = None
+    if drive_credentials:
+        drive = build(
+            "drive", "v3",
+            credentials=drive_credentials,
+            cache_discovery=False
+        )
+
+    return sheet_produk, sheet_tahapan, drive, drive_folder_id
 
 def baca_produk(sheet_produk):
     records = sheet_produk.get_all_records()
     if not records:
         return pd.DataFrame(columns=HEADER_PRODUK)
+
     df = pd.DataFrame(records)
     for kolom in HEADER_PRODUK:
         if kolom not in df.columns:
             df[kolom] = ""
+
     return df[HEADER_PRODUK]
 
 
@@ -103,16 +168,21 @@ def upload_foto(file, drive, folder_id):
     if file is None:
         return ""
 
+    if drive is None:
+        raise ValueError("Google Drive belum terhubung. Hubungkan akun Google terlebih dahulu.")
+
     isi_file = file.getvalue()
     metadata = {
         "name": f"{uuid.uuid4().hex}_{file.name}",
         "parents": [folder_id]
     }
+
     media = MediaIoBaseUpload(
         io.BytesIO(isi_file),
         mimetype=file.type or "application/octet-stream",
         resumable=True
     )
+
     hasil = drive.files().create(
         body=metadata,
         media_body=media,
@@ -120,11 +190,13 @@ def upload_foto(file, drive, folder_id):
     ).execute()
 
     file_id = hasil["id"]
+
     drive.permissions().create(
         fileId=file_id,
         body={"type": "anyone", "role": "reader"},
         fields="id"
     ).execute()
+
     return f"https://drive.google.com/uc?export=view&id={file_id}"
 
 
@@ -134,16 +206,18 @@ def simpan_produk(sheet_produk, data):
 
 def simpan_tahapan(sheet_tahapan, tahap, bagian, isi):
     semua = sheet_tahapan.get_all_values()
-    # Baris pertama adalah header. Cari pasangan tahap dan bagian.
+
     for nomor_baris, baris in enumerate(semua[1:], start=2):
         nilai_tahap = baris[0] if len(baris) > 0 else ""
         nilai_bagian = baris[1] if len(baris) > 1 else ""
+
         if nilai_tahap == tahap and nilai_bagian == bagian:
             sheet_tahapan.update(
                 range_name=f"A{nomor_baris}:C{nomor_baris}",
                 values=[[tahap, bagian, isi]]
             )
             return
+
     sheet_tahapan.append_row([tahap, bagian, isi])
 
 
@@ -151,7 +225,9 @@ def baca_isi_tahapan(sheet_tahapan, tahap, bagian):
     for baris in sheet_tahapan.get_all_values()[1:]:
         if len(baris) >= 3 and baris[0] == tahap and baris[1] == bagian:
             return baris[2]
+
     return ""
+
 
 
 # =========================================================
